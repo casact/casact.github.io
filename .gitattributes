@@ -2,3 +2,8 @@
 docs/** -linguist-documentation
 docs/**/*.md linguist-detectable
 docs/_static/images/** linguist-documentation
+
+# Linguist treats Sphinx assets and templates as vendored by default.
+docs/_static/css/** -linguist-vendored
+docs/_static/js/** -linguist-vendored
+docs/_templates/** -linguist-vendored
