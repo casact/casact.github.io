@@ -36,6 +36,11 @@ PROJECTS_MD = REPO_ROOT / "docs" / "projects.md"
 START_MARKER = "<!-- REPOS:START -->"
 END_MARKER = "<!-- REPOS:END -->"
 
+HOMEPAGE_CARD_LINKS = {
+    "chainladder-python": "https://chainladder-python.readthedocs.io/",
+    "pcdm": "https://casact.github.io/pcdm/",
+}
+
 
 def replace_between_markers(path: Path, generated: str) -> None:
     text = path.read_text()
@@ -65,11 +70,12 @@ def build_homepage_cards(repos: list[dict]) -> str:
     cards = []
     for r in repos:
         name = html.escape(r["name"])
+        link = HOMEPAGE_CARD_LINKS.get(r["name"].lower(), r["html_url"])
         desc = html.escape(r["description"]) if r.get("description") else ""
         cards.append(
             f':::{{grid-item-card}} {repo_icon(16)} {name}\n'
             f":class-header: bg-light\n"
-            f':link: {r["html_url"]}\n'
+            f":link: {link}\n"
             f"{desc}\n\n"
             "+++\n"
             '```{raw} html\n'
