@@ -23,7 +23,7 @@ myst_enable_extensions = [
 ]
 
 templates_path = ["_templates"]
-exclude_patterns = ["_build", "Thumbs.db", ".DS_Store"]
+exclude_patterns = ["_build", "Thumbs.db", ".DS_Store", "README.md"]
 
 # The page title lives inside the raw-HTML hero banner on index.md, so the
 # tracked heading structure starts at H2 - that's expected, not an error.
