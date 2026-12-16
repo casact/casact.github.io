@@ -114,6 +114,15 @@ def save_barh(
     plt.close(fig)
 
 
+def is_bot_commit(c: dict) -> bool:
+    """True if a commit was authored by a bot/automation account."""
+    author = c.get("author")
+    if author and (author.get("type") == "Bot" or author.get("login", "").endswith("[bot]")):
+        return True
+    commit_author_name = c.get("commit", {}).get("author", {}).get("name", "")
+    return commit_author_name.endswith("[bot]")
+
+
 def _ordinal(n: int) -> str:
     if 11 <= (n % 100) <= 13:
         suffix = "th"
@@ -347,6 +356,8 @@ def main() -> None:
         name = r["name"]
         commits = fetch_commits(name)
         for c in commits:
+            if is_bot_commit(c):
+                continue
             author = c["author"]["login"] if c.get("author") else None
             commit_date = parse_date(c["commit"]["author"]["date"])
             all_commits.append((name, author, commit_date))
