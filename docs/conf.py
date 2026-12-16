@@ -3,6 +3,11 @@ from pathlib import Path
 # Configuration file for the Sphinx documentation builder.
 # https://www.sphinx-doc.org/en/master/usage/configuration.html
 
+import os
+import sys
+
+sys.path.insert(0, os.path.abspath("_extensions"))
+
 project = "CAS Open-Source Projects Working Group"
 copyright = "2026, Casualty Actuarial Society's Open-Source Projects Working Group"
 author = "CAS Open-Source Projects Working Group"
@@ -10,6 +15,7 @@ author = "CAS Open-Source Projects Working Group"
 extensions = [
     "myst_parser",
     "sphinx_design",
+    "discovery",
 ]
 
 myst_enable_extensions = [
@@ -25,6 +31,7 @@ suppress_warnings = ["myst.header"]
 
 # -- HTML output -------------------------------------------------------
 
+html_baseurl = "https://casact.github.io/"
 html_theme = "pydata_sphinx_theme"
 html_static_path = ["_static"]
 html_css_files = ["css/custom.css"]
