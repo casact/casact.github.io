@@ -40,7 +40,7 @@ Where a repo has a predominant language, GitHub identifies it. Of the repos with
 ```{rubric} Commits
 ```
 
-There have been 7,334 commits in total. The top ten repos by number of commits are:
+There have been 7,337 commits in total. The top ten repos by number of commits are:
 
 ```{raw} html
 <table class="cas-repo-table">
@@ -77,7 +77,7 @@ The ten most frequent contributors across all repos are:
 <tr><th>Author</th><th>Commits</th></tr>
 </thead>
 <tbody>
-<tr><td>genedan</td><td>1,987</td></tr>
+<tr><td>genedan</td><td>1,990</td></tr>
 <tr><td>kennethshsu</td><td>868</td></tr>
 <tr><td>jbogaardt</td><td>867</td></tr>
 <tr><td>henrydingliu</td><td>452</td></tr>
@@ -116,7 +116,7 @@ Authors who have worked across multiple repositories:
 ```{rubric} Pull requests
 ```
 
-Pull requests take place when a GitHub user submits an improvement or correction to be considered by the maintainer of a repo. There have been 965 pull requests in total. The top ten repos by number of pull requests are:
+Pull requests take place when a GitHub user submits an improvement or correction to be considered by the maintainer of a repo. There have been 966 pull requests in total. The top ten repos by number of pull requests are:
 
 ```{raw} html
 <table class="cas-repo-table">
