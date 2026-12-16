@@ -5,7 +5,7 @@ on:
     branches: [main]
   schedule:
     - cron: "0 5 * * *" # refresh repo listings
-    - cron: "0 6 * * *" # refresh metrics
+    - cron: "0 6 * * *" # refresh metrics and publish both updates
   workflow_dispatch:
 
 permissions:
@@ -65,16 +65,19 @@ jobs:
             fi
           fi
 
-  update-metrics:
+  # Build in the metrics workspace so the calendar and its untracked JSON
+  # always ship together. The earlier listings-only run does not deploy.
+  build:
     needs: update-repos
     if: >
-      always() && (github.event_name == 'push' ||
+      !cancelled() && (github.event_name == 'push' ||
       github.event_name == 'workflow_dispatch' || github.event.schedule == '0 6 * * *')
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
         with:
+          ref: ${{ github.ref }}
           fetch-depth: 0
 
       - name: Set up Python
@@ -111,22 +114,6 @@ jobs:
               exit 1
             fi
           fi
-
-  build:
-    needs: [update-repos, update-metrics]
-    if: always() && !cancelled()
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-
-      - name: Install dependencies
-        run: pip install .
 
       - name: Build Sphinx site
         run: sphinx-build -b html docs _build/html

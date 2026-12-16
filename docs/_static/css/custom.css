@@ -19,8 +19,10 @@
   --pst-font-family-heading: "Montserrat", "Helvetica Neue", Arial, sans-serif;
 }
 
-html[data-theme="light"],
-html[data-theme="dark"] {
+html[data-theme] {
+  color-scheme: light;
+  --cas-heading: var(--cas-navy);
+  --cas-tint: var(--cas-blue-pale);
   --pst-color-primary: var(--cas-navy);
   --pst-color-secondary: var(--cas-gold);
   --pst-color-accent: var(--cas-gold);
@@ -32,15 +34,31 @@ html[data-theme="dark"] {
   --pst-color-background: #ffffff;
   --pst-color-text-base: #1c2531;
   --pst-color-border: var(--cas-cream);
-  /* Cards are always rendered on a white surface regardless of the
-     light/dark toggle (see --pst-color-surface/-background above), so pin
-     this too - otherwise dark mode's lighter default muted color washes
-     out against that white background. */
   --pst-color-text-muted: #48566b;
 
   /* casact.org's own navy bar is a compact ~60px; the theme default (4rem
      row height alone) renders much taller, so trim it down to match. */
   --pst-header-height: 2.75rem;
+}
+
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --cas-heading: #e4f2ff;
+  --cas-tint: #193754;
+  --pst-color-primary: var(--cas-blue-light);
+  --pst-color-link: var(--cas-blue-light);
+  --pst-color-inline-code: #b8e8f5;
+  --pst-color-background: #101e31;
+  --pst-color-surface: #192b43;
+  --pst-color-on-background: #192b43;
+  --pst-color-text-base: #e4edf7;
+  --pst-color-text-muted: #b2c3d7;
+  --pst-color-border: #354b66;
+}
+
+.cas-color-mode[aria-pressed="false"] .fa-sun,
+.cas-color-mode[aria-pressed="true"] .fa-moon {
+  display: none;
 }
 
 body {
@@ -54,12 +72,12 @@ h1, h2, h3, h4, h5, h6,
 }
 
 h1, h2, h3 {
-  color: var(--cas-navy);
+  color: var(--cas-heading);
   font-weight: 700;
 }
 
 a {
-  color: var(--cas-navy);
+  color: var(--pst-color-link);
 }
 a:hover {
   color: var(--cas-gold);
@@ -101,12 +119,15 @@ a:hover {
 .bd-header .navbar-item,
 .bd-header .bd-navbar-elements > li > a,
 .bd-header .navbar-icon-links a,
+.bd-header .pst-navbar-icon,
 .bd-header .search-button-field {
   color: #ffffff !important;
 }
 
 .bd-header .navbar-nav .nav-link:hover,
 .bd-header .navbar-icon-links a:hover,
+.bd-header .pst-navbar-icon:hover,
+.bd-header .pst-navbar-icon:hover svg,
 .bd-header .navbar-icon-links a:hover svg {
   color: var(--cas-gold) !important;
 }
@@ -144,6 +165,16 @@ a:hover {
   width: auto;
 }
 
+@media (max-width: 24rem) {
+  .bd-header .navbar-brand img {
+    max-height: 3.75rem;
+  }
+}
+
+.bd-header :focus-visible {
+  outline-color: var(--cas-gold);
+}
+
 /* -- Buttons -- */
 .btn-primary,
 .sd-btn-primary {
@@ -161,7 +192,7 @@ a:hover {
 
 /* -- Admonitions / cards accent -- */
 .sd-card {
-  border-top: 3px solid var(--cas-navy);
+  border-top: 3px solid var(--pst-color-primary);
 }
 
 .sd-card-title {
@@ -174,7 +205,7 @@ a:hover {
 .cas-repo-icon {
   vertical-align: -0.15em;
   margin-right: 0.4rem;
-  color: var(--cas-navy);
+  color: var(--pst-color-link);
 }
 
 /* -- GitHub-style repo card footer: language dot, stars, forks -- */
@@ -248,14 +279,14 @@ a:hover {
 }
 
 .cas-repo-table tbody tr:hover {
-  background-color: var(--cas-blue-pale);
+  background-color: var(--cas-tint);
 }
 
 .cas-repo-name a {
   display: inline-flex;
   align-items: center;
   font-weight: 600;
-  color: var(--cas-navy);
+  color: var(--pst-color-link);
   text-decoration: none;
   white-space: nowrap;
 }
@@ -269,6 +300,12 @@ a:hover {
   font-size: 0.85rem;
   color: var(--pst-color-text-muted);
   white-space: nowrap;
+}
+
+/* The generated charts have transparent backgrounds and navy artwork. */
+html[data-theme="dark"] .bd-content img[src^="_images/"][src$=".svg"] {
+  background-color: transparent;
+  filter: invert(1) hue-rotate(180deg);
 }
 
 /* -- Hero banner for the landing page -- */
@@ -297,49 +334,444 @@ a:hover {
   color: var(--cas-gold);
 }
 
-/* -- Contribution heatmap card, bordered like GitHub's own -- */
+/* -- Organization contribution calendar and timeline -- */
 .cas-heatmap-card {
-  border: 1px solid var(--sd-color-card-border);
-  border-radius: 0.375rem;
-  padding: 1rem 1.25rem;
-  margin: 1.5rem 0;
-  overflow-x: auto;
+  --activity-link: #0969da;
+  --activity-border: #d1d9e0;
+  --activity-muted: #59636e;
+  --activity-surface: #f6f8fa;
+  --activity-hover: #f3f4f6;
+  --activity-pressed: #e6eaef;
+  --activity-bar: #1c6ea8;
+  color: #1f2328;
+  margin: 2rem 0;
+  scroll-margin-top: calc(var(--pst-header-height) + 1rem);
+  font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+html[data-theme="dark"] .cas-heatmap-card {
+  --activity-link: #8dc9ff;
+  --activity-border: var(--pst-color-border);
+  --activity-muted: var(--pst-color-text-muted);
+  --activity-surface: var(--pst-color-surface);
+  --activity-hover: #233d5a;
+  --activity-pressed: #304c6e;
+  --activity-bar: var(--cas-blue-light);
+  color: var(--pst-color-text-base);
+}
+
+.cas-heatmap-card button,
+.cas-heatmap-card a {
+  color: var(--activity-link);
+  border: 0;
+  background: none;
+  text-decoration: none;
+  padding: 0;
+}
+
+.cas-heatmap-card a:hover,
+.cas-heatmap-card button:hover {
+  text-decoration: underline;
 }
 
 .cas-heatmap-title {
   font-family: var(--pst-font-family-heading);
   font-weight: 700;
   font-size: 1.1rem;
-  color: var(--cas-navy);
+  color: var(--cas-heading);
   text-align: center;
   margin: 0 0 0.75rem;
+}
+
+.cas-feed-header h3 {
+  margin: 0 0 0.5rem;
+  font: inherit;
+  font-size: 16px;
+  color: inherit;
+}
+
+.cas-calendar-header {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 0.75rem;
+}
+
+.cas-calendar-header .cas-heatmap-title {
+  grid-column: 2;
+  margin: 0;
+  text-wrap: balance;
+}
+
+.cas-years {
+  position: relative;
+  justify-self: end;
+}
+
+.cas-years button {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: inherit;
+  font: inherit;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.cas-years button:hover {
+  text-decoration: none;
+  background: var(--activity-hover);
+}
+
+.cas-years > button {
+  height: 2rem;
+  padding: 0 0.75rem;
+  font-weight: 500;
+  white-space: nowrap;
+  background: var(--activity-surface);
+  border: 1px solid var(--activity-border);
+  box-shadow: 0 1px 0 #1f23280a;
+}
+
+.cas-years > button::after {
+  content: "";
+  width: 0.45rem;
+  height: 0.45rem;
+  margin: 0 0.15rem 0.2rem;
+  border: solid var(--activity-muted);
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+}
+
+.cas-years > button[aria-expanded="true"] {
+  background: var(--activity-pressed);
+}
+
+.cas-years [role="menu"] {
+  position: absolute;
+  z-index: 10;
+  top: calc(100% + 0.375rem);
+  right: 0;
+  width: min(14rem, 80vw);
+  background: var(--pst-color-on-background);
+  border: 1px solid var(--activity-border);
+  border-radius: 12px;
+  box-shadow: 0 1px 3px #1f23281f, 0 8px 24px #424a531f;
+}
+
+.cas-years .cas-above {
+  top: auto;
+  bottom: calc(100% + 0.375rem);
+}
+
+.cas-year-heading {
+  padding: 0.7rem 1rem;
+  border-bottom: 1px solid var(--activity-border);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.cas-year-options {
+  max-height: min(17rem, 40vh);
+  padding: 0.5rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-padding: 0.5rem;
+}
+
+.cas-year-options button {
+  width: 100%;
+  padding: 0.375rem 0.5rem;
+  line-height: 1.25rem;
+}
+
+.cas-year-options button::before {
+  content: "";
+  width: 1rem;
+  height: 1rem;
+}
+
+.cas-year-options [aria-checked="true"]::before {
+  box-sizing: border-box;
+  width: 0.4rem;
+  height: 0.75rem;
+  margin: 0 0.3rem 0.2rem;
+  border: solid var(--activity-link);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+
+.cas-years button:focus-visible {
+  outline: 2px solid var(--activity-link);
+  outline-offset: -2px;
+}
+
+@media (max-width: 48rem) {
+  .cas-calendar-header .cas-heatmap-title,
+  .cas-years {
+    grid-column: 1 / -1;
+  }
+}
+
+.cas-calendar-frame {
+  border: 1px solid var(--activity-border);
+  border-radius: 6px;
+  padding: 1rem;
+}
+
+.cas-calendar {
+  overflow-x: auto;
 }
 
 .cas-heatmap-svg {
   display: block;
   width: 100%;
   height: auto;
+  color: inherit;
+  fill: currentColor;
+  font-size: 12px;
 }
 
-.cas-heatmap-svg text.cas-heatmap-label {
-  font-family: var(--pst-font-family-base);
-  font-size: 12px;
-  fill: var(--pst-color-text-muted);
+.cas-calendar svg {
+  min-width: 42rem;
 }
+
+/* Keep the calendar and its legend on the same blue scale in both modes. */
+html[data-theme="dark"] .cas-heatmap-svg rect[fill="#ebedf0"] { fill: #263950; }
+html[data-theme="dark"] .cas-heatmap-svg rect[fill="#bfe3f0"] { fill: #235787; }
+html[data-theme="dark"] .cas-heatmap-svg rect[fill="#74d2e7"] { fill: #2587bd; }
+html[data-theme="dark"] .cas-heatmap-svg rect[fill="#1c6ea8"] { fill: #50c2e2; }
+html[data-theme="dark"] .cas-heatmap-svg rect[fill="#002D72"] { fill: #b4f1ff; }
 
 .cas-heatmap-cell {
-  cursor: default;
-  transition: stroke 0.1s ease;
+  stroke: #1f23280d;
+  stroke-width: 1;
 }
 
-.cas-heatmap-cell:hover {
-  stroke: var(--cas-navy);
-  stroke-width: 1.5;
+.cas-heatmap-cell[role="button"] {
+  cursor: pointer;
+}
+
+.cas-heatmap-cell:hover,
+.cas-heatmap-cell[aria-pressed="true"],
+.cas-heatmap-cell:focus-visible {
+  stroke: currentColor;
+  stroke-width: 2;
+}
+
+.cas-heatmap-card summary {
+  list-style: none;
+  cursor: pointer;
+}
+
+.cas-heatmap-card summary::-webkit-details-marker {
+  display: none;
+}
+
+.cas-counting {
+  color: var(--activity-muted);
+  font-size: 12px;
+}
+
+.cas-counting summary {
+  width: fit-content;
+}
+
+.cas-counting summary:hover {
+  color: var(--activity-link);
+  text-decoration: underline;
+}
+
+.cas-feed-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin-top: 1.5rem;
+  gap: 1rem;
+}
+
+.cas-month h4 {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  margin: 1rem 0 0;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  font-size: 12px;
+}
+
+.cas-month h4 span {
+  color: var(--activity-muted);
+}
+
+.cas-month h4::after {
+  content: "";
+  height: 1px;
+  background: var(--activity-border);
+  flex: 1;
+  margin-left: 0.5rem;
+}
+
+.cas-activity {
+  position: relative;
+  margin-left: 1rem;
+  border-left: 2px solid var(--activity-border);
+  padding: 1rem 0 0.5rem 1.5rem;
+}
+
+.cas-activity > summary {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--activity-muted);
+  font-size: 16px;
+  padding: 0.2rem 0;
+  margin-bottom: 0.5rem;
+}
+
+.cas-activity-icon {
+  display: grid;
+  place-items: center;
+  position: absolute;
+  left: calc(-1rem - 1px);
+  width: 2rem;
+  height: 2rem;
+  background: var(--activity-surface);
+  box-shadow: 0 0 0 3px var(--pst-color-background);
+  border-radius: 50%;
+  font-size: 14px;
+}
+
+.cas-activity summary::after {
+  content: "";
+  width: 0.44rem;
+  height: 0.44rem;
+  flex-shrink: 0;
+  justify-self: center;
+  border: solid var(--activity-muted);
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+}
+
+.cas-activity > summary::after {
+  margin: 0 0.35rem 0 auto;
+}
+
+.cas-activity details[open] > summary::after,
+.cas-activity[open] > summary::after {
+  transform: rotate(225deg);
+}
+
+.cas-repo-activity summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 20% 1rem;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.4rem 0;
+  overflow-wrap: anywhere;
+}
+
+.cas-repo-activity summary::after {
+  grid-column: 3;
+}
+
+.cas-activity-label > a {
+  font-weight: 500;
+}
+
+.cas-item-count {
+  margin-left: 0.25rem;
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--activity-muted);
+}
+
+.cas-activity summary:hover .cas-item-count {
+  text-decoration: underline;
+}
+
+.cas-authors,
+.cas-byline {
+  display: block;
+  font-size: 12px;
+  color: var(--activity-muted);
+}
+
+.cas-authors a {
+  color: inherit;
+}
+
+.cas-commit-bar {
+  min-width: 4px;
+  height: 8px;
+  background: var(--activity-bar);
+  border-radius: 2px;
+  justify-self: end;
+}
+
+.cas-activity ul.cas-events {
+  padding: 0 0 0 1rem;
+  margin: 0.25rem 0;
+  list-style: none;
+  border-left: 2px solid var(--activity-border);
+  overflow-wrap: anywhere;
+}
+
+.cas-events li {
+  padding: 0.3rem 0;
+}
+
+.cas-heatmap-card .cas-more {
+  border: 1px solid var(--activity-border);
+  border-radius: 6px;
+  padding: 0.6rem;
+  width: 100%;
+  font-size: 12px;
+  font-weight: 600;
+  margin-top: 1.25rem;
+}
+
+.cas-more:hover {
+  text-decoration: none;
+  background: var(--activity-surface);
+}
+
+@media (min-width: 64rem) {
+  .cas-counting summary {
+    position: relative;
+    margin-top: -1.15rem;
+  }
+}
+
+@media (max-width: 63.99rem) {
+  .cas-counting {
+    margin-top: 0.5rem;
+  }
+  .cas-activity {
+    padding-left: 1.25rem;
+  }
+  .cas-repo-activity summary {
+    grid-template-columns: minmax(0, 1fr) 1rem;
+  }
+  .cas-repo-activity summary::after {
+    grid-column: 2;
+  }
+  .cas-commit-bar {
+    display: none;
+  }
+}
+
+@media (pointer: coarse) {
+  .cas-calendar svg {
+    min-width: 84rem;
+  }
 }
 
 /* -- Section band using the pale-blue tint seen on casact.org -- */
 .cas-band {
-  background-color: var(--cas-blue-pale);
+  background-color: var(--cas-tint);
   padding: 2.5rem 3rem;
   margin: 2.5rem -3rem;
 }

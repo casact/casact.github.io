@@ -12,15 +12,17 @@ CSS :hover - both are impossible for a chart embedded via <img>, which
 sandboxes the SVG from the page entirely. The markdown between the
 ``<!-- METRICS:START/END -->`` markers in docs/activities.md and the
 ``<!-- HEATMAP:START/END -->`` markers in docs/index.md is replaced with
-freshly generated tables and figures. Run as part of
+freshly generated tables and figures. Monthly activity and historical calendars are written to
+the Git-ignored docs/_static/contributions/ for Sphinx to publish. Run as part of
 .github/workflows/deploy-docs.yml (on push, daily at 06:00 UTC, and on
 manual dispatch).
 """
 
 from __future__ import annotations
 
+import json
 import sys
-from collections import Counter
+from collections import Counter, defaultdict
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -32,10 +34,9 @@ import matplotlib.pyplot as plt
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from github_api import (  # noqa: E402
-    fetch_closed_issues,
     fetch_commits,
+    fetch_issues_and_pulls,
     fetch_org_repos,
-    fetch_pull_requests,
     parse_date,
 )
 
@@ -43,6 +44,7 @@ ACCOUNT_ESTABLISHED = date(2019, 8, 1)
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 IMAGES_DIR = REPO_ROOT / "docs" / "_static" / "images" / "metrics"
+CONTRIBUTIONS_DIR = REPO_ROOT / "docs" / "_static" / "contributions"
 METRICS_MD = REPO_ROOT / "docs" / "activities.md"
 INDEX_MD = REPO_ROOT / "docs" / "index.md"
 FONTS_DIR = Path(__file__).resolve().parent / "fonts"
@@ -54,11 +56,6 @@ AXIS_LINE = "#8a8a8a"
 FONT_BODY = "Source Sans 3"
 FONT_HEADING = "Montserrat"
 
-# Same blues used across the site (docs/_static/css/custom.css: --cas-navy,
-# --cas-blue-light) for the contribution heatmap. The lightest stop is
-# deliberately not near-white, so active-but-quiet days stay visible against
-# the page background; zero-activity days use HEATMAP_GREY instead, same as
-# GitHub's own empty cells.
 HEATMAP_GREY = "#ebedf0"
 
 # Same typefaces as the site's own CSS (docs/_static/css/custom.css). These
@@ -114,13 +111,16 @@ def save_barh(
     plt.close(fig)
 
 
+def is_bot(user: dict | None) -> bool:
+    return bool(user and (user.get("type") == "Bot" or (user.get("login") or "").endswith("[bot]")))
+
+
 def is_bot_commit(c: dict) -> bool:
     """True if a commit was authored by a bot/automation account."""
-    author = c.get("author")
-    if author and (author.get("type") == "Bot" or author.get("login", "").endswith("[bot]")):
+    if is_bot(c.get("author")):
         return True
     commit_author_name = c.get("commit", {}).get("author", {}).get("name", "")
-    return commit_author_name.endswith("[bot]")
+    return (commit_author_name or "").endswith("[bot]")
 
 
 def _ordinal(n: int) -> str:
@@ -142,7 +142,89 @@ def _heatmap_tooltip(d: date, count: int) -> str:
 HEATMAP_BUCKET_COLORS = ["#bfe3f0", "#74d2e7", "#1c6ea8", "#002D72"]
 
 
-def build_heatmap_svg(commits_by_date: dict, weeks: int = 53) -> tuple[str, int]:
+def heatmap_start(end: date) -> date:
+    # The current week and 52 preceding Sunday-to-Saturday columns.
+    return end - timedelta(weeks=52, days=(end.weekday() + 1) % 7)
+
+
+def collect_activity(repos: list[dict], today: date) -> tuple[list, list, list, dict]:
+    """Collect the Activities page statistics and the homepage's public activity."""
+    commits = []
+    pulls = []
+    closed_issues = []
+    days = defaultdict(list)
+    for repo in repos:
+        if repo.get("private"):
+            continue
+        name = repo["name"]
+        print(f"  Fetching activity for {name}", file=sys.stderr)
+        for c in fetch_commits(name):
+            if is_bot_commit(c):
+                continue
+            login = (c.get("author") or {}).get("login")
+            author = c["commit"]["author"]
+            day = parse_date(author["date"])
+            commits.append((name, login, day))
+            if day > today:
+                continue
+            display = (author.get("name") or "").strip()
+            if not display or "@" in display:
+                display = login or "Unknown author"
+            days[day].append({
+                "kind": "commit", "repo": name, "login": login, "name": display,
+                "id": c["sha"], "title": c["commit"]["message"].partition("\n")[0].strip()[:160],
+            })
+
+        for item in fetch_issues_and_pulls(name):
+            day = parse_date(item["created_at"])
+            is_pull = item.get("pull_request") is not None
+            # Preserve the separate Activities page's PR and closed-issue totals.
+            if is_pull:
+                pulls.append((name, day))
+            elif item.get("closed_at"):
+                closed_issues.append((name, parse_date(item["closed_at"])))
+
+            user = item.get("user") or {}
+            if day > today or is_bot(user):
+                continue
+            days[day].append({
+                "kind": "pull" if is_pull else "issue", "repo": name,
+                "login": user.get("login"), "id": item["number"], "title": item["title"],
+            })
+    return commits, pulls, closed_issues, days
+
+
+def write_contributions(days: dict, today: date, directory: Path) -> str:
+    """Publish on-demand monthly timelines and yearly calendars outside Git."""
+    directory.mkdir(parents=True, exist_ok=True)
+    months = defaultdict(dict)
+    counts = {}
+    for day, events in days.items():
+        months[day.strftime("%Y-%m")][day.isoformat()] = events
+        counts[day] = len(events)
+    for month, entries in months.items():
+        (directory / f"{month}.json").write_text(
+            json.dumps(entries, ensure_ascii=False, separators=(",", ":")), encoding="utf-8"
+        )
+
+    first_year = min(counts, default=today).year
+    for year in range(first_year, today.year + 1):
+        svg, _ = build_heatmap_svg(counts, date(year, 1, 1), min(today, date(year, 12, 31)))
+        (directory / f"{year}.svg").write_text(svg, encoding="utf-8")
+
+    svg, total = build_heatmap_svg(counts, heatmap_start(today), today)
+    unit = "contribution" if total == 1 else "contributions"
+    return (
+        "```{raw} html\n"
+        f'<div class="cas-heatmap-card" data-first-year="{first_year}" data-today="{today}">\n'
+        f'<p class="cas-heatmap-title">{total:,} {unit} in the last year</p>\n'
+        f"{svg}\n"
+        "</div>\n"
+        "```"
+    )
+
+
+def build_heatmap_svg(counts: dict, start: date, end: date) -> tuple[str, int]:
     """A GitHub-style contribution calendar as hand-built inline SVG.
 
     This is embedded directly in docs/index.md rather than saved as a file
@@ -152,25 +234,22 @@ def build_heatmap_svg(commits_by_date: dict, weeks: int = 53) -> tuple[str, int]
 
     Returns (svg_markup, total_contributions_in_window).
     """
-    end = date.today()
-    start = end - timedelta(weeks=weeks)
-    start -= timedelta(days=(start.weekday() + 1) % 7)  # snap back to a Sunday
-
     cell, gap = 11, 3
     pitch = cell + gap
     left_pad, top_pad, bottom_pad = 28, 20, 24
 
+    offset = (start.weekday() + 1) % 7
     days = []
     month_ticks: dict[int, str] = {}
     for i in range((end - start).days + 1):
         d = start + timedelta(days=i)
-        week_idx = (d - start).days // 7
+        week_idx = (i + offset) // 7
         dow = (d.weekday() + 1) % 7  # Sunday=0 .. Saturday=6
-        count = commits_by_date.get(d, 0)
+        count = counts.get(d, 0)
         days.append((d, week_idx, dow, count))
         if d.day <= 7 and dow == 0:
             month_ticks[week_idx] = d.strftime("%b")
-    num_weeks = max(w for _, w, _, _ in days) + 1
+    num_weeks = max(53, days[-1][1] + 1)
     total = sum(c for _, _, _, c in days)
 
     nonzero = sorted(c for _, _, _, c in days if c > 0)
@@ -194,7 +273,7 @@ def build_heatmap_svg(commits_by_date: dict, weeks: int = 53) -> tuple[str, int]
     parts = [
         f'<svg class="cas-heatmap-svg" viewBox="0 0 {width} {height}" '
         f'xmlns="http://www.w3.org/2000/svg" role="img" '
-        f'aria-label="Contribution activity calendar">'
+        f'data-total="{total}" aria-label="Contribution activity calendar">'
     ]
 
     for week_idx, label in month_ticks.items():
@@ -211,8 +290,9 @@ def build_heatmap_svg(commits_by_date: dict, weeks: int = 53) -> tuple[str, int]
     for d, week_idx, dow, count in days:
         x = left_pad + week_idx * pitch
         y = top_pad + dow * pitch
+        day = f' data-date="{d}"' if count else ""
         parts.append(
-            f'<rect class="cas-heatmap-cell" x="{x}" y="{y}" width="{cell}" height="{cell}" '
+            f'<rect class="cas-heatmap-cell"{day} x="{x}" y="{y}" width="{cell}" height="{cell}" '
             f'rx="2" ry="2" fill="{color_for(count)}"><title>{_heatmap_tooltip(d, count)}'
             f"</title></rect>"
         )
@@ -281,7 +361,7 @@ def main() -> None:
     today = date.today()
 
     print("Fetching repositories...", file=sys.stderr)
-    repos = fetch_org_repos()
+    repos = [r for r in fetch_org_repos() if not r.get("private")]
     repo_count = len(repos)
     for r in repos:
         r["_created"] = parse_date(r["created_at"])
@@ -350,19 +430,7 @@ def main() -> None:
     )
 
     # -- Commits ------------------------------------------------------------
-    print("Fetching commits for all repos (this can take a while)...", file=sys.stderr)
-    all_commits = []  # (repo, author, date)
-    for r in repos:
-        name = r["name"]
-        commits = fetch_commits(name)
-        for c in commits:
-            if is_bot_commit(c):
-                continue
-            author = c["author"]["login"] if c.get("author") else None
-            commit_date = parse_date(c["commit"]["author"]["date"])
-            all_commits.append((name, author, commit_date))
-        print(f"  {name}: {len(commits)} commits", file=sys.stderr)
-
+    all_commits, all_prs, all_closed_issues, contributions = collect_activity(repos, today)
     total_commits = len(all_commits)
 
     commits_by_repo = Counter(c[0] for c in all_commits)
@@ -384,18 +452,11 @@ def main() -> None:
     fig.savefig(IMAGES_DIR / "cumulative_commits.svg", **SAVEFIG_KWARGS)
     plt.close(fig)
 
-    heatmap_svg, heatmap_total = build_heatmap_svg(commits_by_date)
-    heatmap_unit = "contribution" if heatmap_total == 1 else "contributions"
     replace_between_markers(
         INDEX_MD,
         "<!-- HEATMAP:START -->",
         "<!-- HEATMAP:END -->",
-        "```{raw} html\n"
-        '<div class="cas-heatmap-card">\n'
-        f'<p class="cas-heatmap-title">{heatmap_total:,} {heatmap_unit} in the last year</p>\n'
-        f"{heatmap_svg}\n"
-        "</div>\n"
-        "```",
+        write_contributions(contributions, today, CONTRIBUTIONS_DIR),
     )
 
     author_counts = Counter(c[1] for c in all_commits if c[1])
@@ -411,15 +472,6 @@ def main() -> None:
     )[:10]
 
     # -- Pull requests --------------------------------------------------------
-    print("Fetching pull requests for all repos...", file=sys.stderr)
-    all_prs = []  # (repo, created_date)
-    for r in repos:
-        name = r["name"]
-        prs = fetch_pull_requests(name)
-        for pr in prs:
-            all_prs.append((name, parse_date(pr["created_at"])))
-        print(f"  {name}: {len(prs)} pull requests", file=sys.stderr)
-
     total_prs = len(all_prs)
 
     prs_by_repo = Counter(p[0] for p in all_prs)
@@ -442,17 +494,6 @@ def main() -> None:
     plt.close(fig)
 
     # -- Issues closed --------------------------------------------------------
-    print("Fetching closed issues for all repos...", file=sys.stderr)
-    all_closed_issues = []  # (repo, closed_date)
-    for r in repos:
-        name = r["name"]
-        issues = fetch_closed_issues(name)
-        for issue in issues:
-            closed_at = issue.get("closed_at")
-            if closed_at:
-                all_closed_issues.append((name, parse_date(closed_at)))
-        print(f"  {name}: {len(issues)} closed issues", file=sys.stderr)
-
     total_closed_issues = len(all_closed_issues)
 
     closed_issues_by_repo = Counter(i[0] for i in all_closed_issues)
