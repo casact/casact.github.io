@@ -10,6 +10,9 @@
 
 {% block extrahead %}
 {{ super() }}
+{% if pagename == "index" %}
+<meta name="google-site-verification" content="0jtTa5gYSsbJwTzAylGugU_WjqJr4T0Rjtkuuq17qz4" />
+{% endif %}
 {% if discovery_title %}
 <meta name="description" content="{{ discovery_description|e }}">
 <meta property="og:type" content="website">
