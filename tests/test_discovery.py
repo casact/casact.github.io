@@ -34,6 +34,10 @@ class DiscoveryTest(unittest.TestCase):
     def page(self, name):
         return BeautifulSoup((self.out / f"{name}.html").read_text(encoding="utf-8"), "html.parser")
 
+    def test_google_verification(self):
+        tags = self.page("index").head.select('meta[name="google-site-verification"]')
+        self.assertTrue(any(tag.get("content", "").strip() for tag in tags))
+
     def test_pages_and_sitemap(self):
         urls, titles, descriptions = set(), set(), set()
         for name in PAGES:
