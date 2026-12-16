@@ -38,6 +38,7 @@ END_MARKER = "<!-- REPOS:END -->"
 
 HOMEPAGE_CARD_LINKS = {
     "chainladder-python": "https://chainladder-python.readthedocs.io/",
+    "faslr": "https://faslr.com/docs/",
     "pcdm": "https://casact.github.io/pcdm/",
 }
 
