@@ -19,8 +19,13 @@ means GitHub did not supply a recognized SPDX identifier.
 
 Add new public pages to `PAGES` in `docs/_extensions/discovery.py` and the discovery
 tests. Maintain project documentation URLs in `HOMEPAGE_CARD_LINKS` in
-`scripts/generate_repo_listings.py`. The build uses the checked-in directory
-snapshot and works offline once dependencies are installed.
+`scripts/generate_repo_listings.py`.
+
+GitHub Actions refreshes the listings and metrics in the same checkout before
+building the site on pushes to `main`, manual runs and daily at 06:00 UTC.
+Only the built site is published. The workflow never pushes changes to `main`.
+Local Sphinx builds use the checked-in snapshot and work offline once
+dependencies are installed.
 
 Run these commands from the repository root.
 

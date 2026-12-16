@@ -4,31 +4,23 @@ on:
   push:
     branches: [main]
   schedule:
-    - cron: "0 5 * * *" # refresh repo listings
-    - cron: "0 6 * * *" # refresh metrics and publish both updates
+    - cron: "0 6 * * *"
   workflow_dispatch:
-
-permissions:
-  contents: write
-  pages: write
-  id-token: write
 
 concurrency:
   group: pages
   cancel-in-progress: false
 
 jobs:
-  update-repos:
-    if: >
-      github.event_name == 'push' ||
-      github.event_name == 'workflow_dispatch' ||
-      github.event.schedule == '0 5 * * *'
+  build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - name: Checkout
         uses: actions/checkout@v4
         with:
-          fetch-depth: 0
+          persist-credentials: false
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -36,84 +28,19 @@ jobs:
           python-version: "3.12"
 
       - name: Install dependencies
-        run: pip install ".[repos]"
+        run: pip install ".[repos,metrics]"
 
+      # Both generators update docs/index.md. Publish the same checkout without
+      # committing generated files to the protected branch.
       - name: Generate repo listings
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: python scripts/generate_repo_listings.py
 
-      - name: Commit and push if changed
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add docs/index.md docs/projects.md
-          if ! git diff --cached --quiet; then
-            git commit -m "Update repo listings"
-            pushed=false
-            for i in 1 2 3 4 5; do
-              if git push; then
-                pushed=true
-                break
-              fi
-              echo "Push rejected (attempt $i/5) - rebasing onto latest main and retrying..."
-              git pull --rebase origin main
-            done
-            if [ "$pushed" != "true" ]; then
-              echo "::error::Failed to push repo listing updates after 5 attempts"
-              exit 1
-            fi
-          fi
-
-  # Build in the metrics workspace so the calendar and its untracked JSON
-  # always ship together. The earlier listings-only run does not deploy.
-  build:
-    needs: update-repos
-    if: >
-      !cancelled() && (github.event_name == 'push' ||
-      github.event_name == 'workflow_dispatch' || github.event.schedule == '0 6 * * *')
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-        with:
-          ref: ${{ github.ref }}
-          fetch-depth: 0
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-
-      - name: Install dependencies
-        run: pip install ".[metrics]"
-
       - name: Generate metrics
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: python scripts/generate_metrics.py
-
-      - name: Commit and push if changed
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add docs/index.md docs/activities.md docs/_static/images/metrics
-          if ! git diff --cached --quiet; then
-            git commit -m "Update GitHub metrics"
-            pushed=false
-            for i in 1 2 3 4 5; do
-              if git push; then
-                pushed=true
-                break
-              fi
-              echo "Push rejected (attempt $i/5) - rebasing onto latest main and retrying..."
-              git pull --rebase origin main
-            done
-            if [ "$pushed" != "true" ]; then
-              echo "::error::Failed to push metrics updates after 5 attempts"
-              exit 1
-            fi
-          fi
 
       - name: Build Sphinx site
         run: sphinx-build -b html docs _build/html
@@ -133,8 +60,10 @@ jobs:
 
   deploy:
     needs: build
-    if: always() && !cancelled() && needs.build.result == 'success'
     runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
