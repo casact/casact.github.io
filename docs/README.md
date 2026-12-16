@@ -29,11 +29,13 @@ Only the built site is published. The workflow never pushes changes to `main`.
 Local Sphinx builds use the checked-in snapshot and work offline once
 dependencies are installed.
 
-Run these commands from the repository root.
+To reproduce the pull request checks with the locked dependencies, run
+these commands from the repository root.
 
 ```sh
-python -m sphinx -W -b html docs _build/html
-DISCOVERY_HTML=_build/html python -m unittest discover -s tests -v
+uv sync --locked --all-extras --python 3.12
+uv run --no-sync python -m sphinx -W -b html docs _build/html
+DISCOVERY_HTML=_build/html uv run --no-sync python -m unittest discover -s tests -v
 ```
 
 After deployment, a site owner can verify `https://casact.github.io/` in

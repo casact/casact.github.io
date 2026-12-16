@@ -29,8 +29,11 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Install dependencies
-        run: pip install ".[repos,metrics]"
+      - name: Install locked dependencies
+        run: |
+          python -m pip install uv
+          uv sync --locked --all-extras --python 3.12
+          echo "$GITHUB_WORKSPACE/.venv/bin" >> "$GITHUB_PATH"
 
       # PRs test the checked-in snapshot. Refresh both sections of docs/index.md
       # in the same checkout when publishing.
