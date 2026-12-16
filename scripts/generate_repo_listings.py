@@ -101,8 +101,20 @@ def build_repo_row(r: dict) -> str:
     name = html.escape(r["name"])
     desc = html.escape(r["description"]) if r.get("description") else ""
     started = format_started(r.get("started"))
+    # Carry GitHub metadata through the table to the offline Sphinx build.
+    attributes = ""
+    license_id = (r.get("license") or {}).get("spdx_id")
+    if license_id and license_id != "NOASSERTION":
+        attributes += f' data-license="{html.escape(license_id)}"'
+    if r.get("topics"):
+        attributes += f' data-topics="{html.escape(" ".join(r["topics"]))}"'
+    if r.get("archived"):
+        attributes += ' data-archived="true"'
+    docs = HOMEPAGE_CARD_LINKS.get(r["name"].lower())
+    if docs:
+        desc += f' <a href="{docs}" class="cas-docs">Documentation</a>'
     return (
-        "<tr>\n"
+        f"<tr{attributes}>\n"
         f'  <td class="cas-repo-name"><a href="{r["html_url"]}" target="_blank" '
         f'rel="noopener">{repo_icon(14)}{name}</a></td>\n'
         f"  <td>{desc}</td>\n"
@@ -152,7 +164,7 @@ def main() -> None:
     replace_between_markers(INDEX_MD, build_homepage_cards(pinned))
 
     print("Fetching all org repos for the Projects page...", file=sys.stderr)
-    all_repos = fetch_org_repos()
+    all_repos = [r for r in fetch_org_repos() if not r.get("private")]
     print(f"  {len(all_repos)} repos", file=sys.stderr)
     print("Fetching first-commit dates...", file=sys.stderr)
     attach_started_dates(all_repos)

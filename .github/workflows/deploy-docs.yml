@@ -118,6 +118,11 @@ jobs:
       - name: Build Sphinx site
         run: sphinx-build -b html docs _build/html
 
+      - name: Validate search and agent discovery files
+        env:
+          DISCOVERY_HTML: _build/html
+        run: python -m unittest discover -s tests -p test_discovery.py
+
       - name: Disable Jekyll processing
         run: touch _build/html/.nojekyll
 

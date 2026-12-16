@@ -1,0 +1,4 @@
+# The Sphinx site is the main source of this repository.
+docs/** -linguist-documentation
+docs/**/*.md linguist-detectable
+docs/_static/images/** linguist-documentation
