@@ -1,6 +1,8 @@
 name: Build and deploy site
 
 on:
+  pull_request:
+    branches: [main]
   push:
     branches: [main]
   schedule:
@@ -8,8 +10,8 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: pages
-  cancel-in-progress: false
+  group: ${{ github.event_name == 'pull_request' && format('pages-pr-{0}', github.event.number) || 'pages' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build:
@@ -30,35 +32,40 @@ jobs:
       - name: Install dependencies
         run: pip install ".[repos,metrics]"
 
-      # Both generators update docs/index.md. Publish the same checkout without
-      # committing generated files to the protected branch.
+      # PRs test the checked-in snapshot. Refresh both sections of docs/index.md
+      # in the same checkout when publishing.
       - name: Generate repo listings
+        if: github.event_name != 'pull_request'
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: python scripts/generate_repo_listings.py
 
       - name: Generate metrics
+        if: github.event_name != 'pull_request'
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: python scripts/generate_metrics.py
 
       - name: Build Sphinx site
-        run: sphinx-build -b html docs _build/html
+        run: sphinx-build -W -b html docs _build/html
 
-      - name: Validate search and agent discovery files
+      - name: Run tests
         env:
           DISCOVERY_HTML: _build/html
-        run: python -m unittest discover -s tests -p test_discovery.py
+        run: python -m unittest discover -s tests -v
 
       - name: Disable Jekyll processing
+        if: github.event_name != 'pull_request'
         run: touch _build/html/.nojekyll
 
       - name: Upload artifact
+        if: github.event_name != 'pull_request'
         uses: actions/upload-pages-artifact@v3
         with:
           path: _build/html
 
   deploy:
+    if: github.event_name != 'pull_request'
     needs: build
     runs-on: ubuntu-latest
     permissions:

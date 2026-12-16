@@ -21,6 +21,8 @@ Add new public pages to `PAGES` in `docs/_extensions/discovery.py` and the disco
 tests. Maintain project documentation URLs in `HOMEPAGE_CARD_LINKS` in
 `scripts/generate_repo_listings.py`.
 
+Pull requests targeting `main` build the site from the checked-in snapshot
+and run the full test suite without refreshing live data or deploying.
 GitHub Actions refreshes the listings and metrics in the same checkout before
 building the site on pushes to `main`, manual runs and daily at 06:00 UTC.
 Only the built site is published. The workflow never pushes changes to `main`.
@@ -31,7 +33,7 @@ Run these commands from the repository root.
 
 ```sh
 python -m sphinx -W -b html docs _build/html
-DISCOVERY_HTML=_build/html python -m unittest discover -s tests -p test_discovery.py
+DISCOVERY_HTML=_build/html python -m unittest discover -s tests -v
 ```
 
 After deployment, a site owner can verify `https://casact.github.io/` in
