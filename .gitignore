@@ -1,4 +1,5 @@
 _build/
+docs/_static/contributions/
 __pycache__/
 *.pyc
 .venv/

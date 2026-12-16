@@ -1,3 +1,5 @@
+from pathlib import Path
+
 # Configuration file for the Sphinx documentation builder.
 # https://www.sphinx-doc.org/en/master/usage/configuration.html
 
@@ -26,6 +28,10 @@ suppress_warnings = ["myst.header"]
 html_theme = "pydata_sphinx_theme"
 html_static_path = ["_static"]
 html_css_files = ["css/custom.css"]
+html_js_files = [("js/color-mode.js", {"defer": "defer"})]
+# A checkout without a metrics refresh still has a working static calendar.
+if Path("_static/contributions").is_dir():
+    html_js_files.append(("js/heatmap.js", {"defer": "defer"}))
 html_title = "Casualty Actuarial Society"
 html_favicon = "_static/images/favicon.png"
 html_logo = "_static/images/cas-logo-horiz-reverse.png"
@@ -40,7 +46,7 @@ html_theme_options = {
     "navbar_center": ["navbar-nav"],
     "navbar_end": ["navbar-icon-links"],
     "navbar_align": "left",
-    "navbar_persistent": ["search-button"],
+    "navbar_persistent": ["search-button", "color-mode"],
     "header_links_before_dropdown": 6,
     "show_toc_level": 2,
     "show_prev_next": False,
