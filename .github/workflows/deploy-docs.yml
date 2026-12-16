@@ -1,140 +1,79 @@
 name: Build and deploy site
 
 on:
+  pull_request:
+    branches: [main]
   push:
     branches: [main]
   schedule:
-    - cron: "0 5 * * *" # refresh repo listings
-    - cron: "0 6 * * *" # refresh metrics and publish both updates
+    - cron: "0 6 * * *"
   workflow_dispatch:
 
-permissions:
-  contents: write
-  pages: write
-  id-token: write
-
 concurrency:
-  group: pages
-  cancel-in-progress: false
+  group: ${{ github.event_name == 'pull_request' && format('pages-pr-{0}', github.event.number) || 'pages' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  update-repos:
-    if: >
-      github.event_name == 'push' ||
-      github.event_name == 'workflow_dispatch' ||
-      github.event.schedule == '0 5 * * *'
+  build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - name: Checkout
         uses: actions/checkout@v4
         with:
-          fetch-depth: 0
+          persist-credentials: false
 
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
 
-      - name: Install dependencies
-        run: pip install ".[repos]"
+      - name: Install locked dependencies
+        run: |
+          python -m pip install uv
+          uv sync --locked --all-extras --python 3.12
+          echo "$GITHUB_WORKSPACE/.venv/bin" >> "$GITHUB_PATH"
 
+      # PRs test the checked-in snapshot. Refresh both sections of docs/index.md
+      # in the same checkout when publishing.
       - name: Generate repo listings
+        if: github.event_name != 'pull_request'
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: python scripts/generate_repo_listings.py
 
-      - name: Commit and push if changed
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add docs/index.md docs/projects.md
-          if ! git diff --cached --quiet; then
-            git commit -m "Update repo listings"
-            pushed=false
-            for i in 1 2 3 4 5; do
-              if git push; then
-                pushed=true
-                break
-              fi
-              echo "Push rejected (attempt $i/5) - rebasing onto latest main and retrying..."
-              git pull --rebase origin main
-            done
-            if [ "$pushed" != "true" ]; then
-              echo "::error::Failed to push repo listing updates after 5 attempts"
-              exit 1
-            fi
-          fi
-
-  # Build in the metrics workspace so the calendar and its untracked JSON
-  # always ship together. The earlier listings-only run does not deploy.
-  build:
-    needs: update-repos
-    if: >
-      !cancelled() && (github.event_name == 'push' ||
-      github.event_name == 'workflow_dispatch' || github.event.schedule == '0 6 * * *')
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-        with:
-          ref: ${{ github.ref }}
-          fetch-depth: 0
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-
-      - name: Install dependencies
-        run: pip install ".[metrics]"
-
       - name: Generate metrics
+        if: github.event_name != 'pull_request'
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: python scripts/generate_metrics.py
 
-      - name: Commit and push if changed
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add docs/index.md docs/activities.md docs/_static/images/metrics
-          if ! git diff --cached --quiet; then
-            git commit -m "Update GitHub metrics"
-            pushed=false
-            for i in 1 2 3 4 5; do
-              if git push; then
-                pushed=true
-                break
-              fi
-              echo "Push rejected (attempt $i/5) - rebasing onto latest main and retrying..."
-              git pull --rebase origin main
-            done
-            if [ "$pushed" != "true" ]; then
-              echo "::error::Failed to push metrics updates after 5 attempts"
-              exit 1
-            fi
-          fi
-
       - name: Build Sphinx site
-        run: sphinx-build -b html docs _build/html
+        run: sphinx-build -W -b html docs _build/html
 
-      - name: Validate search and agent discovery files
+      - name: Run tests
         env:
           DISCOVERY_HTML: _build/html
-        run: python -m unittest discover -s tests -p test_discovery.py
+        run: python -m unittest discover -s tests -v
 
       - name: Disable Jekyll processing
+        if: github.event_name != 'pull_request'
         run: touch _build/html/.nojekyll
 
       - name: Upload artifact
+        if: github.event_name != 'pull_request'
         uses: actions/upload-pages-artifact@v3
         with:
           path: _build/html
 
   deploy:
+    if: github.event_name != 'pull_request'
     needs: build
-    if: always() && !cancelled() && needs.build.result == 'success'
     runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}

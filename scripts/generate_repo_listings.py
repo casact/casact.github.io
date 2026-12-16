@@ -9,7 +9,7 @@
 
 Both are regenerated between ``<!-- REPOS:START -->`` / ``<!-- REPOS:END -->``
 markers. Run as part of .github/workflows/deploy-docs.yml (on push, daily
-at 05:00 UTC, and on manual dispatch).
+at 06:00 UTC, and on manual dispatch).
 """
 
 from __future__ import annotations
